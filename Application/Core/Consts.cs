@@ -14,6 +14,12 @@ public static class Consts
 		{
 			public const string Name = "outbox-send";
 			public const int TimeoutSeconds = 5;
+			public const int RetryDelayMilliseconds = 500;
+			public const int MaxRetryAttempts = 2;
+			public const int MinimumThroughput = 2;
+			public const double FailureRatio = 0.8;
+			public const double SamplingDuration = 20;
+			public const double BreakDuration = 30;
 		}
 	}
 

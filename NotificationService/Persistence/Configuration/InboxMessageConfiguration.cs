@@ -4,10 +4,11 @@ using NotificationService.Persistence.Entities;
 
 namespace NotificationService.Persistence.Configuration;
 
-public class InboxConfiguration : IEntityTypeConfiguration<Inbox>
+public class InboxMessageConfiguration : IEntityTypeConfiguration<InboxMessage>
 {
-	public void Configure(EntityTypeBuilder<Inbox> builder)
+	public void Configure(EntityTypeBuilder<InboxMessage> builder)
 	{
+		builder.ToTable("Inbox");
 		builder.HasKey(i => new { i.NotificationId, i.Source });
 		builder.Property(i => i.Source).HasMaxLength(50);
 	}

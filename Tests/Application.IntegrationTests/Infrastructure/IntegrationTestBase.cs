@@ -6,35 +6,18 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 using Polly;
-using Testcontainers.PostgreSql;
 
 namespace Application.IntegrationTests.Infrastructure;
 
-public class IntegrationTestBase : IAsyncLifetime
+public abstract class IntegrationTestBase : PostgreSqlTestBase
 {
-	private string ConnectionString { get; set; } = null!;
 
 	protected static readonly DateTimeOffset DefaultTime = new (
 		2026, 7, 20,
 		10, 0, 0,
 		TimeSpan.Zero);
 
-	private PostgreSqlContainer _dbContainer = null!;
-
-	public async Task InitializeAsync()
-	{
-		_dbContainer = new PostgreSqlBuilder("postgres:18-alpine").Build();
-		await _dbContainer.StartAsync();
-		ConnectionString = _dbContainer.GetConnectionString();
-
-		await using var context = BuildContext();
-		await context.Database.MigrateAsync();
-	}
-
-	public async Task DisposeAsync()
-	{
-		await _dbContainer.StopAsync();
-	}
+	protected override DbContext CreateMigrationContext() => BuildContext();
 
 	protected AppDbContext BuildContext(params IInterceptor[] interceptors)
 	{

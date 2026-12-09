@@ -1,9 +1,14 @@
+using System.Text.Json;
 using Application.IntegrationTests.Infrastructure;
 using Application.IntegrationTests.Interceptors;
+using Application.Services;
 using Application.Sessions;
+using Application.Signals;
+using Contracts;
 using Domain.Entities;
 using Domain.Results;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -38,6 +43,7 @@ public class BookTests : IntegrationTestBase
 		session.Should().NotBeNull();
 		session!.Status.Should().Be(SessionStatus.Booked);
 		session.StudentId.Should().Be(studentUser.UserId!.Value);
+		await AssertSingleBookingNotificationAsync(session, timeProvider.GetUtcNow());
 	}
 
 	[Fact]
@@ -66,6 +72,7 @@ public class BookTests : IntegrationTestBase
 		session.Should().NotBeNull();
 		session!.Status.Should().Be(SessionStatus.Free);
 		session.StudentId.Should().BeNull();
+		await AssertOutboxEmptyAsync();
 	}
 
 	[Fact]
@@ -84,6 +91,7 @@ public class BookTests : IntegrationTestBase
 
 		var session = await GetSessionAsync(setup.Command.SessionId);
 		session.Should().BeNull();
+		await AssertOutboxEmptyAsync();
 	}
 
 	[Fact]
@@ -98,8 +106,13 @@ public class BookTests : IntegrationTestBase
 		});
 
 		var anotherStudent = GetFakeUser();
+		await using var winningBooking = BuildBookSetup(sessionId, anotherStudent, timeProvider);
 		var interceptor = new ConcurrentChangeInterceptor(
-			async ct => { await BookSessionAsync(sessionId, timeProvider, anotherStudent, ct); });
+			async ct =>
+			{
+				var winningResult = await winningBooking.Handler.Handle(winningBooking.Command, ct);
+				winningResult.IsSuccess.Should().BeTrue(winningResult.ErrorInfo?.Message);
+			});
 
 		var concurrencyPipeline = GetConcurrencyPipeline();
 		var studentUser = GetFakeUser();
@@ -123,6 +136,7 @@ public class BookTests : IntegrationTestBase
 		session.StudentId.Should().Be(anotherStudent.UserId!.Value);
 
 		interceptor.SavesCount.Should().Be(1);
+		await AssertSingleBookingNotificationAsync(session, timeProvider.GetUtcNow());
 	}
 
 	[Fact]
@@ -161,6 +175,7 @@ public class BookTests : IntegrationTestBase
 		session.StudentId.Should().BeNull();
 
 		interceptor.SavesCount.Should().Be(1);
+		await AssertOutboxEmptyAsync();
 	}
 
 	public static IEnumerable<object[]> ValidConcurrencyConflictCounts =>
@@ -201,6 +216,7 @@ public class BookTests : IntegrationTestBase
 		session.StudentId.Should().Be(studentUser.UserId!.Value);
 
 		interceptor.SavesCount.Should().Be(conflictsCount + 1);
+		await AssertSingleBookingNotificationAsync(session, timeProvider.GetUtcNow());
 	}
 
 	[Fact]
@@ -241,8 +257,31 @@ public class BookTests : IntegrationTestBase
 
 		interceptor.SavesCount.Should().Be(conflictsCount);
 		logger.Messages.Count.Should().Be(1);
+		await AssertOutboxEmptyAsync();
 	}
 
+	private async Task AssertSingleBookingNotificationAsync(Session session, DateTimeOffset createdAt)
+	{
+		await using var context = BuildContext();
+		var messages = await context.OutboxMessages.ToListAsync();
+		var message = messages.Should().ContainSingle().Which;
+		message.SentAt.Should().BeNull();
+		message.FailedAt.Should().BeNull();
+		var notification = JsonSerializer.Deserialize<SendNotification>(message.Payload);
+		notification.Should().NotBeNull();
+		notification!.NotificationId.Should().NotBeEmpty();
+		notification.Source.Should().Be("youmentor");
+		notification.Channel.Should().Be("in-app");
+		notification.RecipientId.Should().Be(session.MentorId);
+		notification.Body.Should().Be($"Session {session.Id} booked by {session.StudentId}");
+		notification.CreatedAt.Should().Be(createdAt);
+	}
+
+	private async Task AssertOutboxEmptyAsync()
+	{
+		await using var context = BuildContext();
+		(await context.OutboxMessages.AnyAsync()).Should().BeFalse();
+	}
 
 	private OperationSetup<Book.Command, Book.Handler> BuildBookSetup(
 		Guid sessionId,
@@ -269,7 +308,9 @@ public class BookTests : IntegrationTestBase
 			currentUser,
 			abstractLogger,
 			timeProvider,
-			concurrencyPipeline);
+			concurrencyPipeline,
+			new OutboxService(setupContext, timeProvider),
+			new OutboxSignal());
 
 		return new OperationSetup<Book.Command, Book.Handler>
 		{

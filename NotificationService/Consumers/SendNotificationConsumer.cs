@@ -25,8 +25,8 @@ Source: {Source}, RecipientId: {RecipientId}, Channel: {Channel}, MessageId: {Me
             context.MessageId
         );
         var currentTime = timeProvider.GetUtcNow();
-        dbContext.Inbox.Add(new Inbox(currentTime, message));
-        dbContext.History.Add(new History(context.MessageId, currentTime, message));
+        dbContext.InboxMessages.Add(new InboxMessage(currentTime, message));
+        dbContext.NotificationHistory.Add(new NotificationHistory(context.MessageId, currentTime, message));
 
         try
         {

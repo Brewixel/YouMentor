@@ -5,8 +5,8 @@ namespace NotificationService.Persistence;
 
 public class AppDbContext : DbContext
 {
-	public DbSet<Inbox> Inbox { get; set; }
-	public DbSet<History> History { get; set; }
+	public DbSet<InboxMessage> InboxMessages { get; set; }
+	public DbSet<NotificationHistory> NotificationHistory { get; set; }
 
 	public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 

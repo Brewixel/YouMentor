@@ -2,7 +2,7 @@
 
 namespace NotificationService.Persistence.Entities;
 
-public class History
+public class NotificationHistory
 {
 	public Guid Id { get; init; }
 	public Guid? MessageId { get; init; }
@@ -14,9 +14,9 @@ public class History
 	public string? Channel { get; init; }
 	public string? Body { get; init; }
 
-	private History() { }
+	private NotificationHistory() { }
 
-	public History(Guid? messageId, DateTimeOffset receivedAt, SendNotification notification)
+	public NotificationHistory(Guid? messageId, DateTimeOffset receivedAt, SendNotification notification)
 	{
 		Id = Guid.NewGuid();
 		MessageId =  messageId;

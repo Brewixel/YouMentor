@@ -22,7 +22,7 @@ namespace NotificationService.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("NotificationService.Persistence.Entities.History", b =>
+            modelBuilder.Entity("NotificationService.Persistence.Entities.NotificationHistory", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -59,7 +59,7 @@ namespace NotificationService.Migrations
                     b.ToTable("History");
                 });
 
-            modelBuilder.Entity("NotificationService.Persistence.Entities.Inbox", b =>
+            modelBuilder.Entity("NotificationService.Persistence.Entities.InboxMessage", b =>
                 {
                     b.Property<Guid>("NotificationId")
                         .HasColumnType("uuid");
