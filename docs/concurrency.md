@@ -18,7 +18,7 @@ The booking handler executes inside a named Polly `ResiliencePipeline`:
 4. On `DbUpdateConcurrencyException`, clear the stale EF Core change tracker and rethrow.
 5. Polly retries the complete operation, causing a fresh load and another business-rule check.
 
-The pipeline uses a bounded number of retries, exponential backoff, jitter, and the request cancellation token.
+The database concurrency pipeline uses up to two retries with a fixed 25 ms delay and the request cancellation token. The same pipeline is used for cancellation, which rechecks ownership and domain rules after a conflict.
 
 ## What is retried
 
@@ -38,8 +38,8 @@ This prevents ordinary domain conflicts from being treated as transient infrastr
 
 After one booking is committed, another attempt reloads the changed row. The domain model sees that the session is no longer free and returns a conflict instead of overwriting the successful booking.
 
-## Current follow-up work
+## Transactional Outbox
 
-- complete dedicated tests for retry execution and exhaustion;
-- cover a real competing-booking scenario;
-- apply the same pattern to cancellation only where a retry is semantically safe.
+A successful booking adds a notification intent before `SaveChangesAsync`, so the session update and outbox record commit together. A concurrency failure rolls back the changes. Clearing the change tracker also removes the failed attempt's pending outbox record before re-execution.
+
+Integration tests cover competing bookings, competing cancellation and booking, retry execution, retry exhaustion, and the absence of extra outbox records.

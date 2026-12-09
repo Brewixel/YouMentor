@@ -30,8 +30,8 @@ Integration tests use Testcontainers to start a real PostgreSQL container.
 The test setup:
 
 1. starts an isolated PostgreSQL instance;
-2. builds the EF Core context with Npgsql and snake_case naming;
-3. applies the actual application migrations;
+2. builds the corresponding EF Core context with Npgsql (snake_case naming in the main application);
+3. applies the actual migrations for the application or NotificationService;
 4. executes the use case;
 5. reads the persisted state through a separate context.
 
@@ -45,7 +45,14 @@ Tests inject `FakeTimeProvider`, allowing scenarios around future and already-st
 
 ## Concurrency tests
 
-The current suite verifies booking persistence and domain conflicts. Dedicated tests for Polly retry execution, retry exhaustion, and simultaneous competing bookings are the next testing iteration.
+The suite verifies competing bookings, concurrency conflicts with cancellation, Polly retry execution and exhaustion, and the transactional consistency of booking and outbox records.
+
+## Messaging tests
+
+- OutboxWorker integration tests cover successful processing, retry and recovery through a controlled notification sender, stable notification identity, incompatible payloads, concurrent claims, and the eight-task concurrency limit.
+- NotificationService integration tests cover inbox/history persistence, duplicate messages with different transport IDs, concurrent duplicate delivery, independently processed sources, and transaction rollback when history persistence fails.
+
+These tests use real PostgreSQL, but simulate the sending dependency and invoke the consumer with a test message context. Live RabbitMQ outage and load testing are separate follow-up work.
 
 ## Continuous integration
 
