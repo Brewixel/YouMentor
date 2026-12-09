@@ -15,6 +15,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Polly;
+using Polly.CircuitBreaker;
+using Polly.Retry;
+using Polly.Timeout;
 using Scalar.AspNetCore;
 
 internal class Program
@@ -80,8 +83,25 @@ internal class Program
 			pipelineBuilder => pipelineBuilder.AddDatabaseConcurrencyRetry(
 				Consts.Pipelines.DatabaseConcurrency.DelayMilliseconds)
 		);
+
 		builder.Services.AddResiliencePipeline(Consts.Pipelines.OutboxSend.Name, pipeline =>
 		{
+			pipeline.AddRetry(new RetryStrategyOptions()
+			{
+				MaxRetryAttempts = Consts.Pipelines.OutboxSend.MaxRetryAttempts,
+				Delay = TimeSpan.FromMilliseconds(Consts.Pipelines.OutboxSend.RetryDelayMilliseconds),
+				BackoffType = DelayBackoffType.Exponential,
+				UseJitter = true,
+				ShouldHandle = new PredicateBuilder()
+					.Handle<TimeoutRejectedException>(),
+			});
+			pipeline.AddCircuitBreaker(new CircuitBreakerStrategyOptions()
+			{
+				MinimumThroughput = Consts.Pipelines.OutboxSend.MinimumThroughput,
+				FailureRatio = Consts.Pipelines.OutboxSend.FailureRatio,
+				SamplingDuration = TimeSpan.FromSeconds(Consts.Pipelines.OutboxSend.SamplingDuration),
+				BreakDuration = TimeSpan.FromSeconds(Consts.Pipelines.OutboxSend.BreakDuration)
+			});
 			pipeline.AddTimeout(TimeSpan.FromSeconds(Consts.Pipelines.OutboxSend.TimeoutSeconds));
 		});
 

@@ -2,15 +2,15 @@
 
 namespace NotificationService.Persistence.Entities;
 
-public class Inbox
+public class InboxMessage
 {
 	public Guid NotificationId { get; init; }
 	public string Source { get; init; } = null!;
 	public DateTimeOffset ReceivedAt { get; init; }
 
-	private Inbox() { }
+	private InboxMessage() { }
 
-	public Inbox (DateTimeOffset receivedAt, SendNotification notification)
+	public InboxMessage(DateTimeOffset receivedAt, SendNotification notification)
 	{
 		ReceivedAt = receivedAt;
 		NotificationId = notification.NotificationId;
