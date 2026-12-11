@@ -2,6 +2,7 @@ using Api.Auth;
 using Api.Endpoints;
 using Api.ExceptionHandling;
 using Api.Middlewares;
+using Api.OpenApi;
 using Api.Workers;
 using Application.Behaviors;
 using Application.Core;
@@ -22,14 +23,28 @@ using Scalar.AspNetCore;
 
 internal class Program
 {
-	private static void Main(string[] args)
+	private static async Task Main(string[] args)
 	{
+		var migrateOnly = args.Contains("--migrate", StringComparer.Ordinal);
+		if (migrateOnly)
+			args = args.Where(arg => arg != "--migrate").ToArray();
+
 		var builder = WebApplication.CreateBuilder(args);
 
 		var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 		builder.Services.AddDbContext<AppDbContext>(options =>
 			options.UseNpgsql(connectionString)
 				.UseSnakeCaseNamingConvention());
+
+		if (migrateOnly)
+		{
+			await using var migrationApp = builder.Build();
+			await using var scope = migrationApp.Services.CreateAsyncScope();
+			var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+			await db.Database.MigrateAsync();
+			return;
+		}
+
 		builder.Services.AddScoped<IAppDbContext>(provider =>
 			provider.GetRequiredService<AppDbContext>());
 
@@ -37,7 +52,7 @@ internal class Program
 
 		builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 
-		builder.Services.AddOpenApi();
+		builder.Services.AddOpenApi(options => YouMentorOpenApi.Configure(options, builder.Configuration));
 
 		builder.Services.AddValidatorsFromAssembly(typeof(Book).Assembly);
 		builder.Services.AddMediatR(cfg =>
@@ -54,6 +69,7 @@ internal class Program
 			.AddJwtBearer(options =>
 			{
 				options.Authority = builder.Configuration["Auth:Authority"];
+				options.MetadataAddress = builder.Configuration["Auth:MetadataAddress"] ?? string.Empty;
 				options.Audience = builder.Configuration["Auth:Audience"];
 
 				options.TokenValidationParameters = new TokenValidationParameters
@@ -123,11 +139,11 @@ internal class Program
 		if (app.Environment.IsDevelopment())
 		{
 			app.MapOpenApi();
-			app.MapScalarApiReference();
+			app.MapScalarApiReference(options => YouMentorOpenApi.ConfigureScalar(options, app.Configuration));
 		}
 
 		app.MapSessionsEndpoints();
 
-		app.Run();
+		await app.RunAsync();
 	}
 }

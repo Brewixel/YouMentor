@@ -46,4 +46,4 @@ A mentor with the correct role therefore cannot cancel another mentor's session.
 
 ## Local Keycloak setup
 
-The development environment currently requires manual creation of the realm, client, roles, users, and role claim mapping. See the [local development guide](local-development.md).
+Docker Compose imports the `youmentor` realm and the `youmentor-api` client with the `mentor` and `student` client roles. The client mappers write the API audience and top-level `roles` claim into access tokens. The development override adds fixture users and an eight-hour access-token lifespan. See the [local development guide](local-development.md).

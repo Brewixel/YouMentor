@@ -1,0 +1,79 @@
+services:
+    postgres:
+        restart: unless-stopped
+        environment:
+            POSTGRES_PASSWORD: &postgres-password '${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}'
+
+    db-init:
+        environment:
+            PGPASSWORD: *postgres-password
+            SESSIONS_DB_PASSWORD: '${SESSIONS_DB_PASSWORD:?Set SESSIONS_DB_PASSWORD}'
+            NOTIFICATIONS_DB_PASSWORD: '${NOTIFICATIONS_DB_PASSWORD:?Set NOTIFICATIONS_DB_PASSWORD}'
+            KC_DB_PASSWORD: &keycloak-password '${KC_DB_PASSWORD:?Set KC_DB_PASSWORD}'
+            CREATE_RUNTIME_ROLES: "true"
+            SESSIONS_APP_DB_PASSWORD: '${SESSIONS_APP_DB_PASSWORD:?Set SESSIONS_APP_DB_PASSWORD}'
+            NOTIFICATIONS_APP_DB_PASSWORD: '${NOTIFICATIONS_APP_DB_PASSWORD:?Set NOTIFICATIONS_APP_DB_PASSWORD}'
+
+    rabbitmq:
+        restart: unless-stopped
+        environment:
+            RABBITMQ_DEFAULT_USER: &rabbitmq-user '${RABBITMQ_USER:?Set RABBITMQ_USER}'
+            RABBITMQ_DEFAULT_PASS: &rabbitmq-password '${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}'
+        volumes:
+            - rabbitmq-data:/var/lib/rabbitmq
+        hostname: rabbitmq
+
+    keycloak:
+        restart: unless-stopped
+        environment:
+            KC_DB_PASSWORD: *keycloak-password
+            KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_ADMIN_USERNAME:?Set KEYCLOAK_ADMIN_USERNAME}'
+            KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}'
+            KC_HOSTNAME: 'https://${KEYCLOAK_HOST:?Set KEYCLOAK_HOST}'
+            KC_HTTP_ENABLED: "true"
+            KC_PROXY_HEADERS: xforwarded
+            YOUMENTOR_OIDC_REDIRECT_URI: '${YOUMENTOR_OIDC_REDIRECT_URI:?Set YOUMENTOR_OIDC_REDIRECT_URI}'
+        ports:
+            - "127.0.0.1:${KEYCLOAK_PROXY_PORT:-8080}:8080"
+        volumes:
+            - ./docker/keycloak/youmentor-realm.json:/opt/keycloak/data/import/youmentor-realm.json:ro
+
+    api-migrate:
+        image: &api-image '${API_IMAGE:?Set API_IMAGE to a release image}'
+        entrypoint: ["/app/migrate"]
+        environment:
+            ConnectionStrings__DefaultConnection: >-
+                Host=postgres;Database=sessions;Username=sessions_owner;Password="${SESSIONS_DB_PASSWORD:?Set SESSIONS_DB_PASSWORD}"
+
+    notification-migrate:
+        image: &notification-image '${NOTIFICATION_IMAGE:?Set NOTIFICATION_IMAGE to a release image}'
+        entrypoint: ["/app/migrate"]
+        environment:
+            ConnectionStrings__DefaultConnection: >-
+                Host=postgres;Database=notifications;Username=notifications_owner;Password="${NOTIFICATIONS_DB_PASSWORD:?Set NOTIFICATIONS_DB_PASSWORD}"
+
+    api:
+        image: *api-image
+        restart: unless-stopped
+        environment:
+            ASPNETCORE_ENVIRONMENT: Production
+            Auth__Authority: 'https://${KEYCLOAK_HOST:?Set KEYCLOAK_HOST}/realms/youmentor'
+            ConnectionStrings__DefaultConnection: >-
+                Host=postgres;Database=sessions;Username=sessions_app;Password="${SESSIONS_APP_DB_PASSWORD:?Set SESSIONS_APP_DB_PASSWORD}"
+            RabbitMq__Username: *rabbitmq-user
+            RabbitMq__Password: *rabbitmq-password
+        ports:
+            - "127.0.0.1:${API_PROXY_PORT:-5000}:8080"
+
+    notification-service:
+        image: *notification-image
+        restart: unless-stopped
+        environment:
+            DOTNET_ENVIRONMENT: Production
+            ConnectionStrings__DefaultConnection: >-
+                Host=postgres;Database=notifications;Username=notifications_app;Password="${NOTIFICATIONS_APP_DB_PASSWORD:?Set NOTIFICATIONS_APP_DB_PASSWORD}"
+            RabbitMq__Username: *rabbitmq-user
+            RabbitMq__Password: *rabbitmq-password
+
+volumes:
+    rabbitmq-data:

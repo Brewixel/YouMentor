@@ -1,122 +1,71 @@
 # Локальная разработка
 
-[English version](local-development.md) · [Вернуться к README](../README.ru.md)
+[English version](local-development.md) · [Назад в README](../README.ru.md)
 
-Текущий сценарий разработки запускает PostgreSQL и Keycloak в Docker, а API — через .NET CLI.
+## Запуск YouMentor
 
-## Требования
+Запустите Docker и выполните команду из корня репозитория.
 
-- .NET 10 SDK
-- Docker
-- EF Core CLI tools
-
-При необходимости установить EF Core CLI:
-
-```bash
-dotnet tool install --global dotnet-ef
+```powershell
+docker compose up --build --wait --wait-timeout 600
 ```
 
-## 1. Клонировать репозиторий
+Compose запускает PostgreSQL и RabbitMQ, создаёт базы данных и применяет миграции EF Core перед запуском каждого приложения. Keycloak импортирует realm при первом запуске. Импорт 1100 тестовых пользователей может занять несколько минут.
 
-```bash
-git clone https://github.com/Brewixel/YouMentor.git
-cd YouMentor
+| Сервис | Адрес | Локальный логин и пароль |
+|---|---|---|
+| Документация API | http://localhost:5000/scalar/v1 | |
+| Keycloak | http://localhost:8080 | `admin` / `admin` |
+| PostgreSQL | `localhost:5435` | `postgres` / `postgres` |
+| RabbitMQ Management | http://localhost:15672 | `youmentor` / `youmentor` |
+| RabbitMQ AMQP | `localhost:5672` | `youmentor` / `youmentor` |
+
+У каждой базы свой владелец. По умолчанию локальный пароль совпадает с логином.
+
+| База | Владелец |
+|---|---|
+| `sessions` | `sessions_owner` |
+| `notifications` | `notifications_owner` |
+| `keycloak` | `keycloak_owner` |
+
+В DBeaver можно подключаться ко всем трём базам под пользователем `postgres`. Локальные значения можно переопределить через переменные окружения или файл `.env`, исключённый из Git. Задайте пароли до первого запуска. Если роль уже существует, при смене переменной нужно также изменить её пароль в PostgreSQL.
+
+## Тестовые пользователи
+
+В realm `youmentor` настроен клиент `youmentor-api` с ролями клиента `mentor` и `student`. Доступны логины от `mentor1` до `mentor100` и от `student1` до `student1000`. Пароль каждого тестового пользователя совпадает с логином.
+
+Локальный клиент поддерживает direct grant для запросов к API и нагрузочных тестов. Пример запроса к API от имени `student1` приведён в [английской версии руководства](local-development.md#sign-in-as-a-fixture-user). Время жизни локального access token — восемь часов.
+
+Keycloak пропускает импорт существующего realm. Чтобы добавить тестовых пользователей в этот realm и сохранить его данные, используйте Keycloak Admin API или частичный импорт.
+
+## Запуск отдельных сервисов
+
+```powershell
+docker compose up -d rabbitmq
+docker compose up -d --build --wait notification-service
 ```
 
-## 2. Запустить инфраструктуру
+Вторая команда запускает воркер вместе с PostgreSQL, подготовкой баз, миграциями NotificationService и RabbitMQ. Для запуска API на хосте используйте .NET SDK.
 
-```bash
-docker compose up -d postgres keycloak-db keycloak
-```
-
-Сервисы доступны локально:
-
-- PostgreSQL: `localhost:5435`
-- Keycloak: `http://localhost:8080`
-
-Учётные данные администратора Keycloak из Docker Compose:
-
-- username: `admin`
-- password: `admin`
-
-Они предназначены только для локальной разработки.
-
-## 3. Создать базу приложения
-
-Connection string приложения ожидает базу `sessions`.
-
-Однократно создать её:
-
-```bash
-docker compose exec postgres psql -U postgres -c "CREATE DATABASE sessions;"
-```
-
-Если база уже существует, этот шаг можно пропустить.
-
-## 4. Настроить Keycloak
-
-Открыть `http://localhost:8080` и создать:
-
-1. Realm: `youmentor`
-2. API client или audience: `youmentor-api`
-3. Realm roles: `mentor` и `student`
-4. Тестовых пользователей с нужными ролями
-5. Token mapper, который помещает назначенные роли в верхнеуровневый claim `roles`
-
-Development-конфигурация API ожидает:
-
-```text
-Authority: http://localhost:8080/realms/youmentor
-Audience: youmentor-api
-Role claim: roles
-```
-
-Автоматический импорт realm пока не настроен.
-
-## 5. Применить миграции
-
-```bash
-dotnet ef database update \
-  --project Infrastructure \
-  --startup-project Api
-```
-
-## 6. Запустить API
-
-```bash
+```powershell
+docker compose up -d --wait keycloak rabbitmq
+dotnet run --project Api/Api.csproj -- --migrate
 dotnet run --project Api/Api.csproj
 ```
 
-API будет доступен по адресу:
+При запуске на хосте используются настройки из `appsettings.Development.json`. Если вы изменили локальные пароли, передайте соответствующую строку подключения через `ConnectionStrings__DefaultConnection` или конфигурацию .NET.
 
-```text
-http://localhost:5000
-```
+## Существующие локальные данные
 
-Документация Scalar:
+Compose по-прежнему использует том PostgreSQL `pgdata` в проекте по умолчанию. Если база уже существует и принадлежит другому пользователю, подготовка завершится ошибкой. Сохраните резервную копию и передайте владение базой и её объектами соответствующей роли либо восстановите данные в новом Compose-проекте перед запуском миграций. Данные из прежней отдельной базы Keycloak можно перенести через резервную копию или экспорт realm.
 
-```text
-http://localhost:5000/scalar/v1
-```
+## Остановка и тесты
 
-Endpoints сессий требуют Bearer access token, выпущенный настроенным Keycloak realm.
-
-## 7. Запустить тесты
-
-```bash
+```powershell
+docker compose down
 dotnet test YouMentor.slnx
 ```
 
-Docker должен быть запущен, потому что integration-тесты создают изолированный PostgreSQL-контейнер через Testcontainers.
+Первая команда сохраняет том базы. Для интеграционных тестов нужен работающий Docker. Тесты запускают отдельный контейнер PostgreSQL.
 
-## Остановить инфраструктуру
-
-```bash
-docker compose down
-```
-
-Удалить также локальные volumes базы данных:
-
-```bash
-docker compose down -v
-```
+Настройки и команды для выпуска описаны в [руководстве по развёртыванию](deployment.md).

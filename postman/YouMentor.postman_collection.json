@@ -1,0 +1,522 @@
+{
+    "info": {
+        "name": "YouMentor",
+        "description": "Run the **Booking smoke test** folder in order against the local Docker Compose stack. The workflow signs in as two fixtures, creates a future session, checks all three list endpoints, then books and cancels it. For a manual request, run the corresponding sign-in first. Open the local Scalar reference at http://localhost:5000/scalar/v1 for the full API contract.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+        {
+            "name": "Booking smoke test",
+            "description": "Run all eight requests in order. Each run creates and cancels its own session in the database. The students and mentors must be available in the local Keycloak realm.",
+            "item": [
+                {
+                    "name": "Sign in as a mentor",
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/x-www-form-urlencoded"
+                            }
+                        ],
+                        "url": "{{keycloak_base_url}}/realms/{{keycloak_realm}}/protocol/openid-connect/token",
+                        "description": "Sign in as the local mentor fixture and save its access token for the requests that follow.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "grant_type",
+                                    "value": "password",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "client_id",
+                                    "value": "{{keycloak_client_id}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "username",
+                                    "value": "{{mentor_username}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "{{mentor_password}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "scope",
+                                    "value": "openid",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set(\"mentor_access_token\", \"\");"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 200\", () => {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "",
+                                    "if (pm.response.code === 200) {",
+                                    "    const { access_token: accessToken } = pm.response.json();",
+                                    "    pm.test(\"Receives an access token\", () => {",
+                                    "        pm.expect(accessToken).to.be.a(\"string\").and.not.be.empty;",
+                                    "    });",
+                                    "    pm.collectionVariables.set(\"mentor_access_token\", accessToken);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Sign in as a student",
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/x-www-form-urlencoded"
+                            }
+                        ],
+                        "url": "{{keycloak_base_url}}/realms/{{keycloak_realm}}/protocol/openid-connect/token",
+                        "description": "Sign in as the local student fixture and save its access token for the requests that follow.",
+                        "body": {
+                            "mode": "urlencoded",
+                            "urlencoded": [
+                                {
+                                    "key": "grant_type",
+                                    "value": "password",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "client_id",
+                                    "value": "{{keycloak_client_id}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "username",
+                                    "value": "{{student_username}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "password",
+                                    "value": "{{student_password}}",
+                                    "type": "text"
+                                },
+                                {
+                                    "key": "scope",
+                                    "value": "openid",
+                                    "type": "text"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set(\"student_access_token\", \"\");"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 200\", () => {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "",
+                                    "if (pm.response.code === 200) {",
+                                    "    const { access_token: accessToken } = pm.response.json();",
+                                    "    pm.test(\"Receives an access token\", () => {",
+                                    "        pm.expect(accessToken).to.be.a(\"string\").and.not.be.empty;",
+                                    "    });",
+                                    "    pm.collectionVariables.set(\"student_access_token\", accessToken);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Create a future session",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{mentor_access_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{api_base_url}}/api/sessions",
+                        "description": "Sends a start time one day in the future using the mentor token. Saves the UUID returned by the API.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"startTime\": \"{{session_start}}\",\n  \"duration\": \"00:30:00\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const tomorrow = new Date();",
+                                    "tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);",
+                                    "pm.collectionVariables.set(\"session_start\", tomorrow.toISOString());",
+                                    "pm.collectionVariables.set(\"session_id\", \"\");",
+                                    "pm.collectionVariables.set(\"mentor_id\", \"\");"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 200\", () => {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "",
+                                    "if (pm.response.code === 200) {",
+                                    "    const sessionId = pm.response.json();",
+                                    "    pm.test(\"Returns the created session UUID\", () => {",
+                                    "        pm.expect(sessionId).to.be.a(\"string\").and.match(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);",
+                                    "    });",
+                                    "    pm.collectionVariables.set(\"session_id\", sessionId);",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "List all sessions",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{student_access_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{api_base_url}}/api/sessions",
+                        "description": "Finds the session from the previous request and saves its mentor UUID."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 200\", () => {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "",
+                                    "if (pm.response.code === 200) {",
+                                    "    const sessionId = pm.collectionVariables.get(\"session_id\");",
+                                    "    const sessions = pm.response.json();",
+                                    "    pm.test(\"Includes the created session\", () => {",
+                                    "        pm.expect(sessions).to.be.an(\"array\");",
+                                    "        pm.expect(sessions.some(session => session.id === sessionId)).to.equal(true);",
+                                    "    });",
+                                    "    const createdSession = sessions.find(session => session.id === sessionId);",
+                                    "    if (createdSession) {",
+                                    "        pm.collectionVariables.set(\"mentor_id\", createdSession.mentorId);",
+                                    "    }",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "List free sessions",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{student_access_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{api_base_url}}/api/sessions/free",
+                        "description": "The new session should appear while it is still available."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 200\", () => {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "",
+                                    "if (pm.response.code === 200) {",
+                                    "    const sessionId = pm.collectionVariables.get(\"session_id\");",
+                                    "    const sessions = pm.response.json();",
+                                    "    pm.test(\"Includes the new free session\", () => {",
+                                    "        pm.expect(sessions).to.be.an(\"array\");",
+                                    "        pm.expect(sessions.some(session => session.id === sessionId)).to.equal(true);",
+                                    "    });",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "List sessions by mentor",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{student_access_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": "{{api_base_url}}/api/sessions/by-mentor/{{mentor_id}}",
+                        "description": "Uses the mentor UUID from the list response."
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 200\", () => {",
+                                    "    pm.response.to.have.status(200);",
+                                    "});",
+                                    "",
+                                    "if (pm.response.code === 200) {",
+                                    "    const sessionId = pm.collectionVariables.get(\"session_id\");",
+                                    "    const sessions = pm.response.json();",
+                                    "    pm.test(\"Includes the session for this mentor\", () => {",
+                                    "        pm.expect(sessions).to.be.an(\"array\");",
+                                    "        pm.expect(sessions.some(session => session.id === sessionId)).to.equal(true);",
+                                    "    });",
+                                    "}"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Book the session",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{student_access_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{api_base_url}}/api/sessions/book",
+                        "description": "Uses the student token and the session UUID returned by Create.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"sessionId\": \"{{session_id}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 204\", () => {",
+                                    "    pm.response.to.have.status(204);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Cancel the booked session",
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{mentor_access_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{api_base_url}}/api/sessions/cancel",
+                        "description": "Uses the original mentor token to cancel the session created by this run.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"sessionId\": \"{{session_id}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test(\"Returns HTTP 204\", () => {",
+                                    "    pm.response.to.have.status(204);",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "variable": [
+        {
+            "key": "api_base_url",
+            "value": "http://localhost:5000",
+            "type": "string"
+        },
+        {
+            "key": "keycloak_base_url",
+            "value": "http://localhost:8080",
+            "type": "string"
+        },
+        {
+            "key": "keycloak_realm",
+            "value": "youmentor",
+            "type": "string"
+        },
+        {
+            "key": "keycloak_client_id",
+            "value": "youmentor-api",
+            "type": "string"
+        },
+        {
+            "key": "mentor_username",
+            "value": "mentor1",
+            "type": "string"
+        },
+        {
+            "key": "mentor_password",
+            "value": "mentor1",
+            "type": "string"
+        },
+        {
+            "key": "student_username",
+            "value": "student1",
+            "type": "string"
+        },
+        {
+            "key": "student_password",
+            "value": "student1",
+            "type": "string"
+        },
+        {
+            "key": "mentor_access_token",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "student_access_token",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "session_start",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "session_id",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "mentor_id",
+            "value": "",
+            "type": "string"
+        }
+    ]
+}

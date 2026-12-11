@@ -3,11 +3,24 @@ using Microsoft.EntityFrameworkCore;
 using NotificationService.Consumers;
 using NotificationService.Persistence;
 
+var migrateOnly = args.Contains("--migrate", StringComparer.Ordinal);
+if (migrateOnly)
+	args = args.Where(arg => arg != "--migrate").ToArray();
+
 var builder = Host.CreateApplicationBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<AppDbContext>(options =>
 	options.UseNpgsql(connectionString));
+
+if (migrateOnly)
+{
+	using var migrationHost = builder.Build();
+	await using var scope = migrationHost.Services.CreateAsyncScope();
+	var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+	await db.Database.MigrateAsync();
+	return;
+}
 
 builder.Services.AddMassTransit(x =>
 {
@@ -33,6 +46,4 @@ builder.Services.AddMassTransit(x =>
 
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 
-var host = builder.Build();
-
-host.Run();
+await builder.Build().RunAsync();

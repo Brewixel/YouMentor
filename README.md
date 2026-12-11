@@ -2,6 +2,67 @@
 
 [Русская версия](README.ru.md)
 
+## Table of contents
+
+- [Deployment and API testing](#deployment-and-api-testing)
+  - [Start the local stack](#start-the-local-stack)
+  - [Try the API in Scalar](#try-the-api-in-scalar)
+  - [Run the API workflow in Postman](#run-the-api-workflow-in-postman)
+- [Tech stack](#tech-stack)
+- [Project overview](#project-overview)
+- [Engineering highlights](#engineering-highlights)
+- [Architecture](#architecture)
+- [Concurrency-safe booking](#concurrency-safe-booking)
+- [Reliable asynchronous messaging](#reliable-asynchronous-messaging)
+- [Fault tolerance](#fault-tolerance)
+- [Idempotent notification processing](#idempotent-notification-processing)
+- [Authentication and authorization](#authentication-and-authorization)
+- [Testing](#testing)
+- [Next steps](#next-steps)
+
+## Deployment and API testing
+
+### Start the local stack
+
+With Docker running, run this from the repository root.
+
+~~~powershell
+docker compose up --build --wait --wait-timeout 600
+~~~
+
+The first start applies both applications' migrations and imports the Keycloak fixture users. For environment settings or host-based development, see the [local development guide](docs/local-development.md). For release images and an HTTPS deployment, see the [production deployment guide](docs/deployment.md).
+
+### Try the API in Scalar
+
+1. Open the [YouMentor API reference](http://localhost:5000/scalar/v1). The **Sessions** section shows each operation's role requirements, request body, and response codes.
+2. Under **Authentication**, choose **Keycloak** and click **Authorize**. Sign in as `mentor1` with password `mentor1`. Open **Create a session**, choose **Test Request**, and send the example. Copy the UUID returned in the response.
+3. Open the reference in a private browser window and sign in as `student1` with password `student1`. Send **Book a session** with that UUID, then return to the mentor's window to cancel it. If you already have an access token, choose **Bearer** and paste it into the authentication panel.
+
+An existing Keycloak realm keeps its client settings on restart. If you started the stack before browser sign-in was added, add `http://localhost:5000` to **Web origins** for the `youmentor-api` client.
+
+### Run the API workflow in Postman
+
+1. Import [YouMentor.postman_collection.json](postman/YouMentor.postman_collection.json) into Postman Desktop.
+2. Open **Booking smoke test** and run the folder in order. The collection uses the default local URLs and accounts, signs in as a mentor and student, creates a future session, exercises the three list endpoints, then books and cancels it.
+3. Check the Runner results. Each request asserts its expected HTTP status. To send one request manually, first run the corresponding sign-in and any request that supplies its session or mentor ID.
+
+For custom ports, edit `api_base_url` and `keycloak_base_url` in the collection's **Variables** tab.
+
+## Tech stack
+
+| Area | Technologies |
+|---|---|
+| Backend | .NET 10, ASP.NET Core Minimal APIs |
+| Architecture | Clean Architecture, CQRS, MediatR, FluentValidation |
+| Persistence | PostgreSQL 18, Entity Framework Core |
+| Messaging | RabbitMQ, MassTransit |
+| Resilience | Polly |
+| Authentication | Keycloak, JWT, role-based authorization |
+| Testing | xUnit, FluentAssertions, Moq, Testcontainers |
+| Infrastructure | Docker Compose, GitHub Actions |
+
+## Project overview
+
 YouMentor is a distributed .NET backend for creating, booking, and cancelling mentorship sessions.
 
 The project explores practical backend engineering challenges: concurrent data modifications, transactional consistency, reliable asynchronous messaging, fault tolerance, and idempotent message processing.
@@ -111,23 +172,6 @@ Outbox tests use a controlled notification sender, and consumer tests exercise p
 GitHub Actions restores, builds, and tests pull requests targeting `dev`.
 
 [Testing strategy](docs/testing.md)
-
-## Tech stack
-
-| Area | Technologies |
-|---|---|
-| Backend | .NET 10, ASP.NET Core Minimal APIs |
-| Architecture | Clean Architecture, CQRS, MediatR, FluentValidation |
-| Persistence | PostgreSQL 18, Entity Framework Core |
-| Messaging | RabbitMQ, MassTransit |
-| Resilience | Polly |
-| Authentication | Keycloak, JWT, role-based authorization |
-| Testing | xUnit, FluentAssertions, Moq, Testcontainers |
-| Infrastructure | Docker Compose, GitHub Actions |
-
-## Local development
-
-See the [local development guide](docs/local-development.md) for infrastructure setup, Keycloak configuration, database migrations, API startup, and test commands.
 
 ## Next steps
 

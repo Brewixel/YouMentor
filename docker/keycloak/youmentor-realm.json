@@ -1,0 +1,58 @@
+{
+    "realm": "youmentor",
+    "enabled": true,
+    "sslRequired": "external",
+    "roles": {
+        "client": {
+            "youmentor-api": [
+                { "name": "mentor", "composite": false },
+                { "name": "student", "composite": false }
+            ]
+        }
+    },
+    "clients": [
+        {
+            "clientId": "youmentor-api",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": true,
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "redirectUris": ["${YOUMENTOR_OIDC_REDIRECT_URI}"],
+            "attributes": {
+                "pkce.code.challenge.method": "S256"
+            },
+            "protocolMappers": [
+                {
+                    "name": "self-audience",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-audience-mapper",
+                    "config": {
+                        "included.client.audience": "youmentor-api",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false",
+                        "lightweight.claim": "false",
+                        "introspection.token.claim": "false"
+                    }
+                },
+                {
+                    "name": "client roles mapper",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-client-role-mapper",
+                    "config": {
+                        "usermodel.clientRoleMapping.clientId": "youmentor-api",
+                        "claim.name": "roles",
+                        "jsonType.label": "String",
+                        "multivalued": "true",
+                        "access.token.claim": "true",
+                        "id.token.claim": "false",
+                        "lightweight.claim": "false",
+                        "userinfo.token.claim": "false",
+                        "introspection.token.claim": "false"
+                    }
+                }
+            ]
+        }
+    ]
+}

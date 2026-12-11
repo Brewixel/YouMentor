@@ -1,12 +1,92 @@
 services:
-    api:
+    postgres:
         environment:
-            - ASPNETCORE_ENVIRONMENT=Development
-            - ASPNETCORE_HTTP_PORTS=8080
+            POSTGRES_PASSWORD: &postgres-password '${POSTGRES_PASSWORD:-postgres}'
         ports:
-            - "8080"
+            - "5435:5432"
+
+    db-init:
+        environment:
+            PGPASSWORD: *postgres-password
+            SESSIONS_DB_PASSWORD: '${SESSIONS_DB_PASSWORD:-sessions_owner}'
+            NOTIFICATIONS_DB_PASSWORD: '${NOTIFICATIONS_DB_PASSWORD:-notifications_owner}'
+            KC_DB_PASSWORD: &keycloak-password '${KC_DB_PASSWORD:-keycloak_owner}'
+
+    rabbitmq:
+        environment:
+            RABBITMQ_DEFAULT_USER: &rabbitmq-user '${RABBITMQ_USER:-youmentor}'
+            RABBITMQ_DEFAULT_PASS: &rabbitmq-password '${RABBITMQ_PASSWORD:-youmentor}'
+        ports:
+            - "5672:5672"
+            - "15672:15672"
+
+    keycloak-seed:
+        image: python:3.13-alpine
+        restart: "no"
+        command: ["python", "/seed.py"]
+        volumes:
+            - ./docker/keycloak/seed.py:/seed.py:ro
+            - ./docker/keycloak/youmentor-realm.json:/realm.json:ro
+            - keycloak-import:/import
+
+    keycloak:
+        command: ["start-dev", "--import-realm"]
+        depends_on:
+            keycloak-seed:
+                condition: service_completed_successfully
+        environment:
+            KC_DB_PASSWORD: *keycloak-password
+            KC_BOOTSTRAP_ADMIN_USERNAME: '${KEYCLOAK_ADMIN_USERNAME:-admin}'
+            KC_BOOTSTRAP_ADMIN_PASSWORD: '${KEYCLOAK_ADMIN_PASSWORD:-admin}'
+            KC_HOSTNAME: http://localhost:8080
+            KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+            YOUMENTOR_OIDC_REDIRECT_URI: '${YOUMENTOR_OIDC_REDIRECT_URI:-http://localhost:5000/*}'
+        ports:
+            - "8080:8080"
+        volumes:
+            - keycloak-import:/opt/keycloak/data/import:ro
+
+    api-migrate:
+        image: &api-image '${DOCKER_REGISTRY-}youmentor-api'
+        pull_policy: never
+        command: ["--migrate"]
+        environment:
+            ConnectionStrings__DefaultConnection: &sessions-connection >-
+                Host=postgres;Database=sessions;Username=sessions_owner;Password="${SESSIONS_DB_PASSWORD:-sessions_owner}"
+
+    notification-migrate:
+        image: &notification-image '${DOCKER_REGISTRY-}youmentor-notification-service'
+        pull_policy: never
+        command: ["--migrate"]
+        environment:
+            ConnectionStrings__DefaultConnection: &notifications-connection >-
+                Host=postgres;Database=notifications;Username=notifications_owner;Password="${NOTIFICATIONS_DB_PASSWORD:-notifications_owner}"
+
+    api:
+        image: *api-image
+        build:
+            context: .
+            dockerfile: Api/Dockerfile
+        environment:
+            ASPNETCORE_ENVIRONMENT: Development
+            Auth__Authority: http://localhost:8080/realms/youmentor
+            Auth__MetadataAddress: http://keycloak:8080/realms/youmentor/.well-known/openid-configuration
+            ConnectionStrings__DefaultConnection: *sessions-connection
+            RabbitMq__Username: *rabbitmq-user
+            RabbitMq__Password: *rabbitmq-password
+        ports:
+            - "5000:8080"
 
     notification-service:
+        image: *notification-image
+        build:
+            context: .
+            dockerfile: NotificationService/Dockerfile
         environment:
             DOTNET_ENVIRONMENT: Development
-            ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=notifications;Username=postgres;Password=postgres"
+            ConnectionStrings__DefaultConnection: *notifications-connection
+            RabbitMq__Username: *rabbitmq-user
+            RabbitMq__Password: *rabbitmq-password
+
+volumes:
+    keycloak-import:

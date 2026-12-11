@@ -46,4 +46,4 @@ Application handlers не разбирают JWT claims напрямую. Они
 
 ## Локальная настройка Keycloak
 
-Среда разработки пока требует вручную создать realm, client, roles, пользователей и mapping роли в token claim. Подробности — в [инструкции по локальной разработке](local-development.ru.md).
+Docker Compose импортирует realm `youmentor`, клиент `youmentor-api` и его роли `mentor` и `student`. Мапперы добавляют audience API и claim `roles` верхнего уровня в access token. Настройки для разработки добавляют тестовых пользователей и устанавливают срок жизни access token в восемь часов. Подробности в [инструкции по локальной разработке](local-development.ru.md).

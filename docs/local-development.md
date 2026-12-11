@@ -2,121 +2,83 @@
 
 [Русская версия](local-development.ru.md) · [Back to README](../README.md)
 
-The current development flow runs PostgreSQL and Keycloak in Docker and starts the API through the .NET CLI.
+## Start YouMentor
 
-## Requirements
+With Docker running, run this from the repository root.
 
-- .NET 10 SDK
-- Docker
-- EF Core CLI tools
-
-Install the EF Core CLI if needed:
-
-```bash
-dotnet tool install --global dotnet-ef
+```powershell
+docker compose up --build --wait --wait-timeout 600
 ```
 
-## 1. Clone the repository
+Compose starts PostgreSQL and RabbitMQ, creates the databases, and applies each application's EF Core migrations before starting it. Keycloak imports the development realm on its first start. Importing 1,100 fixture accounts can take a few minutes.
 
-```bash
-git clone https://github.com/Brewixel/YouMentor.git
-cd YouMentor
+| Service | Address | Local login |
+|---|---|---|
+| API documentation | http://localhost:5000/scalar/v1 | |
+| Keycloak | http://localhost:8080 | `admin` / `admin` |
+| PostgreSQL | `localhost:5435` | `postgres` / `postgres` |
+| RabbitMQ management | http://localhost:15672 | `youmentor` / `youmentor` |
+| RabbitMQ AMQP | `localhost:5672` | `youmentor` / `youmentor` |
+
+Each database has its own owner login. The default local password matches the login.
+
+| Database | Owner |
+|---|---|
+| `sessions` | `sessions_owner` |
+| `notifications` | `notifications_owner` |
+| `keycloak` | `keycloak_owner` |
+
+In DBeaver, use the `postgres` login to connect to any of the three databases. Local defaults can be overridden with environment variables or an ignored `.env` file. Set database passwords before the first bootstrap. Changing a Compose variable later also requires changing the corresponding existing PostgreSQL role.
+
+## Sign in as a fixture user
+
+The `youmentor` realm contains client `youmentor-api` and client roles `mentor` and `student`. The fixture logins are `mentor1` through `mentor100` and `student1` through `student1000`. Each fixture's password is its username.
+
+The local client supports direct grants for API and load-test use. This PowerShell example calls the sessions endpoint as `student1` using an eight-hour development access token.
+
+```powershell
+$token = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/realms/youmentor/protocol/openid-connect/token' -Body @{
+    grant_type = 'password'
+    client_id = 'youmentor-api'
+    username = 'student1'
+    password = 'student1'
+}
+
+Invoke-RestMethod 'http://localhost:5000/api/sessions' -Headers @{
+    Authorization = "Bearer $($token.access_token)"
+}
 ```
 
-## 2. Start infrastructure
+Startup import skips a realm that already exists. To add fixtures to an existing realm while keeping its users, use a Keycloak Admin API job or a partial import. A fresh local project imports the repository configuration on first start.
 
-```bash
-docker compose up -d postgres keycloak-db keycloak
+## Start individual services
+
+```powershell
+docker compose up -d rabbitmq
+docker compose up -d --build --wait notification-service
 ```
 
-The services are exposed locally as follows:
+The second command brings up PostgreSQL, database setup, the notification migration job, and RabbitMQ with the worker. To run the API on the host with the .NET SDK, start its dependencies and apply its migrations with the application's migration mode.
 
-- PostgreSQL: `localhost:5435`
-- Keycloak: `http://localhost:8080`
-
-The development Keycloak administrator credentials configured in Docker Compose are:
-
-- username: `admin`
-- password: `admin`
-
-These credentials are for local development only.
-
-## 3. Create the application database
-
-The application connection string expects a database named `sessions`.
-
-Create it once:
-
-```bash
-docker compose exec postgres psql -U postgres -c "CREATE DATABASE sessions;"
-```
-
-If the database already exists, skip this step.
-
-## 4. Configure Keycloak
-
-Open `http://localhost:8080` and create:
-
-1. Realm: `youmentor`
-2. API client or audience: `youmentor-api`
-3. Realm roles: `mentor` and `student`
-4. Development users with the required roles
-5. A token mapper that exposes assigned roles in a top-level `roles` claim
-
-The API development configuration expects:
-
-```text
-Authority: http://localhost:8080/realms/youmentor
-Audience: youmentor-api
-Role claim: roles
-```
-
-Realm import is not automated yet.
-
-## 5. Apply migrations
-
-```bash
-dotnet ef database update \
-  --project Infrastructure \
-  --startup-project Api
-```
-
-## 6. Run the API
-
-```bash
+```powershell
+docker compose up -d --wait keycloak rabbitmq
+dotnet run --project Api/Api.csproj -- --migrate
 dotnet run --project Api/Api.csproj
 ```
 
-The API starts at:
+The host application uses the connection settings in `appsettings.Development.json`. If you customize the local database passwords, provide the matching host-side connection string through `ConnectionStrings__DefaultConnection` or .NET configuration.
 
-```text
-http://localhost:5000
-```
+## Existing local data
 
-Scalar API documentation is available at:
+The default project continues to use its PostgreSQL `pgdata` volume. Bootstrap stops if an existing application database belongs to a different login. To keep that data, back it up and either transfer ownership of the database and its application objects to the corresponding owner login, or restore it into a fresh Compose project before starting the migration jobs. The old dedicated Keycloak database is a separate source. Export the realm from the old instance or back up its database if you want to carry that state forward.
 
-```text
-http://localhost:5000/scalar/v1
-```
+## Stop or test
 
-Session endpoints require a Bearer access token issued by the configured Keycloak realm.
-
-## 7. Run tests
-
-```bash
+```powershell
+docker compose down
 dotnet test YouMentor.slnx
 ```
 
-Docker must be running because integration tests start an isolated PostgreSQL container through Testcontainers.
+The first command preserves the database volume. Integration tests use Docker and start their own isolated PostgreSQL container.
 
-## Stop infrastructure
-
-```bash
-docker compose down
-```
-
-To also remove local database volumes:
-
-```bash
-docker compose down -v
-```
+For deployment with release images and a production realm, see [Production deployment](deployment.md).
