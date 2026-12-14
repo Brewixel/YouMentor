@@ -44,7 +44,9 @@ $token = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/realms/youme
     password = 'student1'
 }
 
-Invoke-RestMethod 'http://localhost:5000/api/sessions' -Headers @{
+$from = [DateTime]::UtcNow
+$to = $from.AddDays(7)
+Invoke-RestMethod "http://localhost:5000/api/sessions/free?from=$($from.ToString('O'))&to=$($to.ToString('O'))" -Headers @{
     Authorization = "Bearer $($token.access_token)"
 }
 ```

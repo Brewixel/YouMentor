@@ -43,7 +43,7 @@ An existing Keycloak realm keeps its client settings on restart. If you started 
 ### Run the API workflow in Postman
 
 1. Import [YouMentor.postman_collection.json](postman/YouMentor.postman_collection.json) into Postman Desktop.
-2. Open **Booking smoke test** and run the folder in order. The collection uses the default local URLs and accounts, signs in as a mentor and student, creates a future session, exercises the three list endpoints, then books and cancels it.
+2. Open **Booking smoke test** and run the folder in order. The collection uses the default local URLs and accounts, signs in as a mentor and student, creates a future session, checks the mentor schedule and student availability, then books and cancels it.
 3. Check the Runner results. Each request asserts its expected HTTP status. To send one request manually, first run the corresponding sign-in and any request that supplies its session or mentor ID.
 
 For custom ports, edit `api_base_url` and `keycloak_base_url` in the collection's **Variables** tab.

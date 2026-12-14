@@ -1,7 +1,7 @@
 {
     "info": {
         "name": "YouMentor",
-        "description": "Run the **Booking smoke test** folder in order against the local Docker Compose stack. The workflow signs in as two fixtures, creates a future session, checks all three list endpoints, then books and cancels it. For a manual request, run the corresponding sign-in first. Open the local Scalar reference at http://localhost:5000/scalar/v1 for the full API contract.",
+        "description": "Run the **Booking smoke test** folder in order against the local Docker Compose stack. The workflow signs in as two fixtures, creates a future session, checks the mentor schedule and student availability, then books and cancels the session. For a manual request, run the corresponding sign-in first. Open the local Scalar reference at http://localhost:5000/scalar/v1 for the full API contract.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "item": [
@@ -204,6 +204,9 @@
                                     "const tomorrow = new Date();",
                                     "tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);",
                                     "pm.collectionVariables.set(\"session_start\", tomorrow.toISOString());",
+                                    "const rangeEnd = new Date(tomorrow);",
+                                    "rangeEnd.setUTCDate(rangeEnd.getUTCDate() + 1);",
+                                    "pm.collectionVariables.set(\"session_range_end\", rangeEnd.toISOString());",
                                     "pm.collectionVariables.set(\"session_id\", \"\");",
                                     "pm.collectionVariables.set(\"mentor_id\", \"\");"
                                 ]
@@ -231,22 +234,22 @@
                     ]
                 },
                 {
-                    "name": "List all sessions",
+                    "name": "List my schedule",
                     "request": {
                         "auth": {
                             "type": "bearer",
                             "bearer": [
                                 {
                                     "key": "token",
-                                    "value": "{{student_access_token}}",
+                                    "value": "{{mentor_access_token}}",
                                     "type": "string"
                                 }
                             ]
                         },
                         "method": "GET",
                         "header": [],
-                        "url": "{{api_base_url}}/api/sessions",
-                        "description": "Finds the session from the previous request and saves its mentor UUID."
+                        "url": "{{api_base_url}}/api/sessions/my-schedule?from={{session_start}}&to={{session_range_end}}",
+                        "description": "Uses the mentor token to find the created session and save its mentor UUID."
                     },
                     "event": [
                         {
@@ -290,7 +293,7 @@
                         },
                         "method": "GET",
                         "header": [],
-                        "url": "{{api_base_url}}/api/sessions/free",
+                        "url": "{{api_base_url}}/api/sessions/free?from={{session_start}}&to={{session_range_end}}",
                         "description": "The new session should appear while it is still available."
                     },
                     "event": [
@@ -317,7 +320,7 @@
                     ]
                 },
                 {
-                    "name": "List sessions by mentor",
+                    "name": "List free sessions by mentor",
                     "request": {
                         "auth": {
                             "type": "bearer",
@@ -331,8 +334,8 @@
                         },
                         "method": "GET",
                         "header": [],
-                        "url": "{{api_base_url}}/api/sessions/by-mentor/{{mentor_id}}",
-                        "description": "Uses the mentor UUID from the list response."
+                        "url": "{{api_base_url}}/api/sessions/free?from={{session_start}}&to={{session_range_end}}&mentorId={{mentor_id}}",
+                        "description": "Filters free future sessions by the mentor UUID from the schedule response."
                     },
                     "event": [
                         {
@@ -347,9 +350,11 @@
                                     "if (pm.response.code === 200) {",
                                     "    const sessionId = pm.collectionVariables.get(\"session_id\");",
                                     "    const sessions = pm.response.json();",
-                                    "    pm.test(\"Includes the session for this mentor\", () => {",
+                                    "    const mentorId = pm.collectionVariables.get(\"mentor_id\");",
+                                    "    pm.test(\"Includes the created session and only sessions for this mentor\", () => {",
                                     "        pm.expect(sessions).to.be.an(\"array\");",
                                     "        pm.expect(sessions.some(session => session.id === sessionId)).to.equal(true);",
+                                    "        pm.expect(sessions.every(session => session.mentorId === mentorId)).to.equal(true);",
                                     "    });",
                                     "}"
                                 ]
@@ -505,6 +510,11 @@
         },
         {
             "key": "session_start",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "session_range_end",
             "value": "",
             "type": "string"
         },

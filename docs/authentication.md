@@ -28,7 +28,9 @@ Two policies are currently configured:
 | Operation | Requirement |
 |---|---|
 | Create session | `mentor` role |
-| List sessions | Authenticated user |
+| List free future sessions with an optional mentor filter | `student` role |
+| List my schedule | `mentor` role, scoped to the signed-in mentor |
+| List my bookings or consultation history | `student` role, scoped to the signed-in student |
 | Book session | `student` role |
 | Cancel session | `mentor` role and ownership check |
 

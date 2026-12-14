@@ -4,10 +4,10 @@ using System.Linq.Expressions;
 
 namespace Application.Sessions.Specifications;
 
-public class FreeSpecification : Specification<Session>
+public class FutureSpecification(DateTimeOffset now) : Specification<Session>
 {
 	public override Expression<Func<Session, bool>> ToExpression()
 	{
-		return s => s.Status == SessionStatus.Free;
+		return session => session.StartTime > now;
 	}
 }

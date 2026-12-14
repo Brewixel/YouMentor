@@ -29,7 +29,7 @@ internal static class YouMentorOpenApi
 
 				1. Under **Authentication**, select **Authorize** to sign in with Keycloak. In the local Compose stack, use **mentor1** or **student1**. The demo password matches the username.
 				2. As a mentor, create a future session and copy the UUID returned in the response.
-				3. Open this reference in a private browser window and sign in as a student. Find the session under **List free sessions** and book it with that UUID.
+				3. Open this reference in a private browser window and sign in as a student. Under **List free sessions**, supply a date range that includes the session's start time, then book it with that UUID.
 				4. Return to the mentor's window to cancel the session. Choose **Bearer** if you already have a Keycloak access token.
 				""";
 			document.Components ??= new OpenApiComponents();

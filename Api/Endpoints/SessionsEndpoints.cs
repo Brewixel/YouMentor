@@ -1,14 +1,16 @@
 using Api.Auth;
 using Api.Extensions;
 using Application.Sessions;
+using Domain.Entities;
 using MediatR;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Endpoints;
 
 public static class SessionsEndpoints
 {
+	private const string DateRangeDescription = " Supply from and to as ISO 8601 timestamps with offsets. The range includes from and excludes to, based on session start time.";
+
 	public static void MapSessionsEndpoints(this IEndpointRouteBuilder app)
 	{
 		var group = app.MapGroup("api/sessions")
@@ -23,23 +25,37 @@ public static class SessionsEndpoints
 			.Produces<Guid>()
 			.Produces<string>(StatusCodes.Status400BadRequest);
 
-		group.MapGet("/", GetAllSessions)
-			.WithName("ListSessions")
-			.WithSummary("List all sessions")
-			.WithDescription("Available to any signed-in user. The response includes session and mentor UUIDs, plus the current status of each session.")
-			.Produces<List<SessionDto>>();
-
 		group.MapGet("/free", GetFreeSessions)
 			.WithName("ListFreeSessions")
 			.WithSummary("List free sessions")
-			.WithDescription("Returns sessions marked as free. To book one, choose a session whose start time is still in the future.")
-			.Produces<List<SessionDto>>();
+			.WithDescription("Students only. Returns free sessions starting in the future. Supply mentorId to filter by mentor." + DateRangeDescription)
+			.RequireAuthorization(Policies.StudentOnly)
+			.Produces<List<SessionDto>>()
+			.Produces<string>(StatusCodes.Status400BadRequest);
 
-		group.MapGet("/by-mentor/{mentorId:guid}", GetMentorSessions)
-			.WithName("ListMentorSessions")
-			.WithSummary("List sessions by mentor")
-			.WithDescription("Paste the mentorId from a session in the list response. An unknown mentor returns an empty list.")
-			.Produces<List<SessionDto>>();
+		group.MapGet("/my-schedule", GetMySchedule)
+			.WithName("ListMySchedule")
+			.WithSummary("List my schedule")
+			.WithDescription("Mentors only. Returns the signed-in mentor's sessions. The status filter is optional." + DateRangeDescription)
+			.RequireAuthorization(Policies.MentorOnly)
+			.Produces<List<SessionDto>>()
+			.Produces<string>(StatusCodes.Status400BadRequest);
+
+		group.MapGet("/my-bookings", GetMyBookings)
+			.WithName("ListMyBookings")
+			.WithSummary("List my bookings")
+			.WithDescription("Students only. Returns the signed-in student's booked or canceled sessions whose scheduled end time is still in the future." + DateRangeDescription)
+			.RequireAuthorization(Policies.StudentOnly)
+			.Produces<List<SessionDto>>()
+			.Produces<string>(StatusCodes.Status400BadRequest);
+
+		group.MapGet("/history", GetMyHistory)
+			.WithName("ListMySessionHistory")
+			.WithSummary("List my consultation history")
+			.WithDescription("Students only. Returns the signed-in student's booked or canceled sessions whose scheduled end time has been reached." + DateRangeDescription)
+			.RequireAuthorization(Policies.StudentOnly)
+			.Produces<List<SessionDto>>()
+			.Produces<string>(StatusCodes.Status400BadRequest);
 
 		group.MapPost("/book", BookSession)
 			.WithName("BookSession")
@@ -73,32 +89,45 @@ public static class SessionsEndpoints
 		return result.ToHttpResult();
 	}
 
-	private static async Task<IResult> GetAllSessions(
-		ISender mediator,
-		CancellationToken ct)
-	{
-		var result = await mediator.Send(new List.Query(), ct);
-		return result.ToHttpResult();
-	}
-
 	private static async Task<IResult> GetFreeSessions(
 		ISender mediator,
-		CancellationToken ct)
+		CancellationToken ct,
+		[FromQuery] DateTimeOffset from,
+		[FromQuery] DateTimeOffset to,
+		[FromQuery] Guid? mentorId)
 	{
-		var result = await mediator.Send(
-			new List.Query { OnlyFree = true },
-			ct);
+		var result = await mediator.Send(new List.FreeQuery(from, to, mentorId), ct);
 		return result.ToHttpResult();
 	}
 
-	private static async Task<IResult> GetMentorSessions(
+	private static async Task<IResult> GetMySchedule(
 		ISender mediator,
 		CancellationToken ct,
-		Guid mentorId)
+		[FromQuery] DateTimeOffset from,
+		[FromQuery] DateTimeOffset to,
+		[FromQuery] SessionStatus? status)
 	{
-		var result = await mediator.Send(
-			new List.Query { MentorId = mentorId },
-			ct);
+		var result = await mediator.Send(new List.MyScheduleQuery(from, to, status), ct);
+		return result.ToHttpResult();
+	}
+
+	private static async Task<IResult> GetMyBookings(
+		ISender mediator,
+		CancellationToken ct,
+		[FromQuery] DateTimeOffset from,
+		[FromQuery] DateTimeOffset to)
+	{
+		var result = await mediator.Send(new List.MyBookingsQuery(from, to, Completed: false), ct);
+		return result.ToHttpResult();
+	}
+
+	private static async Task<IResult> GetMyHistory(
+		ISender mediator,
+		CancellationToken ct,
+		[FromQuery] DateTimeOffset from,
+		[FromQuery] DateTimeOffset to)
+	{
+		var result = await mediator.Send(new List.MyBookingsQuery(from, to, Completed: true), ct);
 		return result.ToHttpResult();
 	}
 

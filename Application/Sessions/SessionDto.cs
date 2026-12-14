@@ -9,8 +9,8 @@ public record SessionDto
 {
 	public Guid Id { get; set; }
 	public Guid MentorId { get; set; }
+	public Guid? StudentId { get; set; }
 	public DateTimeOffset StartTime { get; set; }
 	public TimeSpan Duration { get; set; }
-	public Guid? StudentId { get; set; }
 	public SessionStatus Status { get; set; }
 }

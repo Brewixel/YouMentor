@@ -61,6 +61,10 @@ internal class Program
 			cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
 		});
 
+		builder.Services.Configure<RouteHandlerOptions>(options =>
+		{
+			options.ThrowOnBadRequest = false;
+		});
 		builder.Services.AddProblemDetails();
 		builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
@@ -132,6 +136,7 @@ internal class Program
 		}
 
 		app.UseExceptionHandler();
+		app.UseStatusCodePages();
 
 		app.UseAuthentication();
 		app.UseAuthorization();
