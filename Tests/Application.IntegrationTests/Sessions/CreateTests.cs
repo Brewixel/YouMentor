@@ -14,12 +14,11 @@ public class CreateTests : IntegrationTestBase
 		var mentorUser = GetFakeUser();
 		var timeProvider = GetTimeProvider();
 
-		var sessionDto = new CreateSessionDto
+		var command = new Create.Command
 		{
 			StartTime = timeProvider.GetUtcNow().AddDays(1),
 			Duration = TimeSpan.FromHours(1),
 		};
-		var command = new Create.Command { Session = sessionDto };
 
 		await using var setupContext = BuildContext();
 		var handler = new Create.Handler(setupContext, mentorUser, timeProvider);
@@ -34,8 +33,8 @@ public class CreateTests : IntegrationTestBase
 		var session = await GetSessionAsync(result.Value);
 		session.Should().NotBeNull();
 		session.MentorId.Should().Be(mentorUser.UserId!.Value);
-		session.StartTime.Should().BeCloseTo(sessionDto.StartTime, TimeSpan.FromMilliseconds(1));
-		session.Duration.Should().Be(sessionDto.Duration);
+		session.StartTime.Should().BeCloseTo(command.StartTime, TimeSpan.FromMilliseconds(1));
+		session.Duration.Should().Be(command.Duration);
 	}
 
 	[Fact]
@@ -44,12 +43,11 @@ public class CreateTests : IntegrationTestBase
 		// Arrange
 		var unauthorizedMentor = GetUnauthorizedUser();
 		var timeProvider = GetTimeProvider();
-		var sessionDto = new CreateSessionDto()
+		var command = new Create.Command
 		{
 			StartTime = timeProvider.GetUtcNow().AddDays(1),
 			Duration = TimeSpan.FromHours(1),
 		};
-		var command = new Create.Command { Session = sessionDto };
 
 		await using var setupContext = BuildContext();
 		var handler = new Create.Handler(setupContext, unauthorizedMentor, timeProvider);
@@ -68,12 +66,11 @@ public class CreateTests : IntegrationTestBase
 		// Arrange
 		var emptyMentor = GetFakeUser(Guid.Empty); // triggers validation error
 		var timeProvider = GetTimeProvider();
-		var sessionDto = new CreateSessionDto()
+		var command = new Create.Command
 		{
 			StartTime = timeProvider.GetUtcNow().AddDays(1),
 			Duration = TimeSpan.FromHours(1),
 		};
-		var command = new Create.Command { Session = sessionDto };
 
 		await using var setupContext = BuildContext();
 		var handler = new Create.Handler(setupContext, emptyMentor, timeProvider);

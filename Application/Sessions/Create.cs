@@ -1,11 +1,7 @@
-using MediatR;
-using System;
-using System.Collections.Generic;
-using System.Text;
-using Application.Core;
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.Results;
+using MediatR;
 
 namespace Application.Sessions;
 
@@ -13,7 +9,8 @@ public class Create
 {
 	public class Command : IRequest<Result<Guid>>
 	{
-		public required CreateSessionDto Session { get; set; }
+		public required DateTimeOffset StartTime { get; init; }
+		public required TimeSpan Duration { get; init; }
 	}
 
 	public class Handler(
@@ -31,8 +28,8 @@ public class Create
 			var result = Session.Create(
 				currentTime,
 				mentorId.Value,
-				request.Session.StartTime,
-				request.Session.Duration
+				request.StartTime,
+				request.Duration
 			);
 
 			if (!result.IsSuccess)

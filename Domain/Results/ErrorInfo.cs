@@ -1,7 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.Text;
-
 namespace Domain.Results;
 
-public record ErrorInfo(ErrorType Type, string Message);
+public record ErrorInfo(ErrorType Type, string Message)
+{
+	public IReadOnlyDictionary<string, string[]>? ValidationErrors { get; init; }
+}

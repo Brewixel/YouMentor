@@ -1,5 +1,6 @@
 using Api.Auth;
 using Api.Endpoints;
+using Api.Endpoints.Requests;
 using Api.ExceptionHandling;
 using Api.Middlewares;
 using Api.OpenApi;
@@ -55,6 +56,7 @@ internal class Program
 		builder.Services.AddOpenApi(options => YouMentorOpenApi.Configure(options, builder.Configuration));
 
 		builder.Services.AddValidatorsFromAssembly(typeof(Book).Assembly);
+		builder.Services.AddValidatorsFromAssemblyContaining<SessionIdRequestValidator>(includeInternalTypes: true);
 		builder.Services.AddMediatR(cfg =>
 		{
 			cfg.RegisterServicesFromAssembly(typeof(IAppDbContext).Assembly);

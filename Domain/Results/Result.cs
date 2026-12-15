@@ -13,11 +13,20 @@ public class Result()
 	public static Result Success()
 		=> new() { IsSuccess = true };
 
-	public static Result Validation(string message)
+	public static Result Validation(string message) =>
+		Validation(new Dictionary<string, string[]> { [string.Empty] = [message] });
+
+	public static Result Validation(Dictionary<string, string[]> errors)
 		=> new()
 		{
 			IsSuccess = false,
-			ErrorInfo = new ErrorInfo(ErrorType.Validation, message)
+			ErrorInfo = CreateValidationError(errors)
+		};
+
+	internal static ErrorInfo CreateValidationError(Dictionary<string, string[]> errors) =>
+		new(ErrorType.Validation, string.Join(Environment.NewLine, errors.Values.SelectMany(messages => messages)))
+		{
+			ValidationErrors = errors
 		};
 
 	public static Result NotFound(string message)
@@ -67,11 +76,14 @@ public class Result<T> : Result
 			Value = value
 		};
 
-	public static new Result<T> Validation(string message)
+	public static new Result<T> Validation(string message) =>
+		Validation(new Dictionary<string, string[]> { [string.Empty] = [message] });
+
+	public static new Result<T> Validation(Dictionary<string, string[]> errors)
 		=> new()
 		{
 			IsSuccess = false,
-			ErrorInfo = new ErrorInfo(ErrorType.Validation, message)
+			ErrorInfo = CreateValidationError(errors)
 		};
 
 	public static new Result<T> NotFound(string message)

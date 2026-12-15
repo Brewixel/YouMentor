@@ -24,7 +24,10 @@ public static class ResultExtensions
 	{
 		return errorInfo.Type switch
 		{
-			ErrorType.Validation => TypedResults.BadRequest(errorInfo.Message),
+			ErrorType.Validation => (errorInfo.ValidationErrors ?? new Dictionary<string, string[]>
+			{
+				[string.Empty] = [errorInfo.Message]
+			}).ToValidationProblem(),
 			ErrorType.NotFound => TypedResults.NotFound(errorInfo.Message),
 			ErrorType.Conflict => TypedResults.Conflict(errorInfo.Message),
 			ErrorType.Unauthorized => TypedResults.Unauthorized(),

@@ -10,6 +10,8 @@ namespace Application.Sessions;
 
 public class List
 {
+	public const int MaxDateRangeDays = 31;
+
 	public record FreeQuery(DateTimeOffset From, DateTimeOffset To, Guid? MentorId = null)
 		: IRequest<Result<List<SessionDto>>>;
 
@@ -26,6 +28,12 @@ public class List
 	{
 		public Task<Result<List<SessionDto>>> Handle(FreeQuery request, CancellationToken ct)
 		{
+			if (request.MentorId == Guid.Empty)
+				return Task.FromResult(Result<List<SessionDto>>.Validation(new Dictionary<string, string[]>
+				{
+					[nameof(request.MentorId)] = ["'mentorId' must not be empty."]
+				}));
+
 			var spec = new ByStatusSpecification(SessionStatus.Free)
 				.And(new FutureSpecification(timeProvider.GetUtcNow()));
 			if (request.MentorId is Guid mentorId)
@@ -43,7 +51,10 @@ public class List
 			if (request.Status is SessionStatus status)
 			{
 				if (!Enum.IsDefined(status))
-					return Result<List<SessionDto>>.Validation("Invalid session status.");
+					return Result<List<SessionDto>>.Validation(new Dictionary<string, string[]>
+					{
+						[nameof(request.Status)] = ["Invalid session status."]
+					});
 
 				spec = spec.And(new ByStatusSpecification(status));
 			}
@@ -65,8 +76,28 @@ public class List
 		private async Task<Result<List<SessionDto>>> ListAsync(
 			DateTimeOffset from, DateTimeOffset to, Specification<Session> spec, CancellationToken ct)
 		{
+			if (from == DateTimeOffset.MinValue || to == DateTimeOffset.MinValue)
+			{
+				var errors = new Dictionary<string, string[]>();
+				if (from == DateTimeOffset.MinValue)
+					errors[nameof(FreeQuery.From)] = ["'from' must be later than DateTimeOffset.MinValue."];
+				if (to == DateTimeOffset.MinValue)
+					errors[nameof(FreeQuery.To)] = ["'to' must be later than DateTimeOffset.MinValue."];
+
+				return Result<List<SessionDto>>.Validation(errors);
+			}
+
 			if (from >= to)
-				return Result<List<SessionDto>>.Validation("'from' must be earlier than 'to'.");
+				return Result<List<SessionDto>>.Validation(new Dictionary<string, string[]>
+				{
+					[nameof(FreeQuery.To)] = ["'to' must be later than 'from'."]
+				});
+
+			if (to - from > TimeSpan.FromDays(MaxDateRangeDays))
+				return Result<List<SessionDto>>.Validation(new Dictionary<string, string[]>
+				{
+					[nameof(FreeQuery.To)] = [$"The date range must not exceed {MaxDateRangeDays} days."]
+				});
 
 			var sessions = context.Sessions
 				.AsNoTracking()

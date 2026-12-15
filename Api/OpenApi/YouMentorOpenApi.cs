@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Api.Endpoints.Requests;
 using Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
@@ -13,6 +15,10 @@ internal static class YouMentorOpenApi
 	private const string KeycloakScheme = "Keycloak";
 	private const string BearerScheme = "Bearer";
 	private const string ApplicationJson = "application/json";
+	private const string ProblemJson = "application/problem+json";
+	private const string DurationExample = "00:30:00";
+	private const string SessionIdExample = "8c5838f2-1910-427c-a633-9de7e4b92f18";
+	private const string TimestampDescription = "Include seconds and an offset, e.g. `Z` or `+04:00`.";
 
 	internal static void Configure(OpenApiOptions options, IConfiguration configuration)
 	{
@@ -22,16 +28,7 @@ internal static class YouMentorOpenApi
 		options.AddDocumentTransformer((document, _, _) =>
 		{
 			document.Info.Title = "YouMentor API";
-			document.Info.Description = """
-				Create, find, book, and cancel mentorship sessions.
-
-				## Try a booking
-
-				1. Under **Authentication**, select **Authorize** to sign in with Keycloak. In the local Compose stack, use **mentor1** or **student1**. The demo password matches the username.
-				2. As a mentor, create a future session and copy the UUID returned in the response.
-				3. Open this reference in a private browser window and sign in as a student. Under **List free sessions**, supply a date range that includes the session's start time, then book it with that UUID.
-				4. Return to the mentor's window to cancel the session. Choose **Bearer** if you already have a Keycloak access token.
-				""";
+			document.Info.Description = "Manage mentorship sessions. Local demo accounts are `mentor1` and `student1`. Each password matches the username.";
 			document.Components ??= new OpenApiComponents();
 			var schemes = document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
 			schemes[BearerScheme] = new OpenApiSecurityScheme
@@ -110,8 +107,8 @@ internal static class YouMentorOpenApi
 						Summary = "A 30-minute session tomorrow",
 						Value = new JsonObject
 						{
-							["startTime"] = clock.GetUtcNow().AddDays(1).ToString("O", CultureInfo.InvariantCulture),
-							["duration"] = "00:30:00"
+							["startTime"] = FormatUtcTimestamp(clock.GetUtcNow().AddDays(1).UtcDateTime),
+							["duration"] = DurationExample
 						}
 					}
 				};
@@ -122,7 +119,42 @@ internal static class YouMentorOpenApi
 
 		options.AddSchemaTransformer((schema, context, _) =>
 		{
-			if (context.JsonTypeInfo.Type == typeof(SessionStatus))
+			if (context.JsonTypeInfo.Type == typeof(CreateSessionRequest))
+			{
+				var clock = context.ApplicationServices.GetRequiredService<TimeProvider>();
+				schema.Properties = new Dictionary<string, IOpenApiSchema>
+				{
+					["startTime"] = new OpenApiSchema
+					{
+						Type = JsonSchemaType.String,
+						Format = "date-time",
+						Description = $"Future start time. {TimestampDescription}",
+						Example = JsonValue.Create(FormatUtcTimestamp(clock.GetUtcNow().AddDays(1).UtcDateTime))
+					},
+					["duration"] = new OpenApiSchema
+					{
+						Type = JsonSchemaType.String,
+						Description = "Positive duration in `hh:mm:ss`. Optional days and fractions, e.g. `1.02:00:00.5`.",
+						Example = JsonValue.Create(DurationExample)
+					}
+				};
+				schema.Required = schema.Properties.Keys.ToHashSet();
+			}
+			else if (context.JsonTypeInfo.Type == typeof(SessionIdRequest))
+			{
+				schema.Properties = new Dictionary<string, IOpenApiSchema>
+				{
+					["sessionId"] = new OpenApiSchema
+					{
+						Type = JsonSchemaType.String,
+						Format = "uuid",
+						Description = "ID from session creation or a session list.",
+						Example = JsonValue.Create(SessionIdExample)
+					}
+				};
+				schema.Required = schema.Properties.Keys.ToHashSet();
+			}
+			else if (context.JsonTypeInfo.Type == typeof(SessionStatus))
 			{
 				schema.Description = string.Join(", ", Enum.GetValues<SessionStatus>()
 					.Select(status => $"{(int)status} = {status}"));
@@ -131,6 +163,64 @@ internal static class YouMentorOpenApi
 			return Task.CompletedTask;
 		});
 	}
+
+	internal static Task DescribeDateRange(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken ct)
+	{
+		var clock = context.ApplicationServices.GetRequiredService<TimeProvider>();
+		var today = clock.GetUtcNow().UtcDateTime.Date;
+
+		foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
+		{
+			if (parameter.In != ParameterLocation.Query)
+				continue;
+
+			if (parameter.Name is "from" or "to")
+			{
+				var isStart = parameter.Name == "from";
+				var example = FormatUtcTimestamp(isStart ? today : today.AddDays(7));
+				parameter.Description = isStart
+					? $"Inclusive start, e.g. `{example}`."
+					: $"Exclusive end after `from`, e.g. `{example}`.";
+				parameter.Required = true;
+				parameter.Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "date-time" };
+				parameter.Example = JsonValue.Create(example);
+			}
+			else if (parameter.Name == "mentorId")
+			{
+				parameter.Description = "Mentor UUID, e.g. `271878b5-d674-48c8-b9f2-32de2ede35ab`.";
+				parameter.Required = false;
+				parameter.Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" };
+			}
+			else if (parameter.Name == "status")
+			{
+				parameter.Description = "`Free` (`0`), `Booked` (`1`), or `Canceled` (`2`). Example `status=Booked`.";
+				parameter.Required = false;
+				parameter.Schema = new OpenApiSchema { Type = JsonSchemaType.String };
+			}
+		}
+
+		return Task.CompletedTask;
+	}
+
+	internal static async Task DescribeValidationErrors(
+		OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken ct)
+	{
+		if (operation.Responses?.TryGetValue("400", out var response) != true || response is not OpenApiResponse badRequest)
+			return;
+
+		var fieldErrors = await context.GetOrCreateSchemaAsync(typeof(HttpValidationProblemDetails), null, ct);
+		var bindingError = await context.GetOrCreateSchemaAsync(typeof(ProblemDetails), null, ct);
+
+		badRequest.Description = "Unreadable request or invalid fields. Field messages appear in `errors`.";
+		badRequest.Content ??= new Dictionary<string, OpenApiMediaType>();
+		badRequest.Content[ProblemJson] = new OpenApiMediaType
+		{
+			Schema = new OpenApiSchema { AnyOf = [fieldErrors, bindingError] }
+		};
+	}
+
+	private static string FormatUtcTimestamp(DateTime utcTime) =>
+		utcTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
 	internal static void ConfigureScalar(ScalarOptions options, IConfiguration configuration)
 	{

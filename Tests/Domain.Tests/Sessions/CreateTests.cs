@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Results;
 using FluentAssertions;
 
 namespace Domain.Tests.Sessions;
@@ -54,31 +55,19 @@ public class CreateTests : TestBase
 		session.StartTime.Offset.Should().Be(TimeSpan.Zero);
 	}
 
-	[Fact]
-	public void Should_ReturnValidation_When_CreationTimeEqualsStartTime()
+	[Theory]
+	[InlineData(-1)]
+	[InlineData(0)]
+	public void Should_ReturnStartTimeErrorFirst_When_StartTimeAndDurationAreInvalid(int startOffsetHours)
 	{
-		ShouldBeValidation(() =>
-		{
-			// Arrange
-			var currentTime = GetCurrentTime();
+		var currentTime = GetCurrentTime();
+		var startTime = currentTime.AddHours(startOffsetHours);
 
-			// Act
-			return TryCreateNewSession(currentTime: currentTime, startTime: currentTime);
-		});
-	}
+		var result = TryCreateNewSession(currentTime: currentTime, startTime: startTime, duration: TimeSpan.Zero);
 
-	[Fact]
-	public void Should_ReturnValidation_When_CreationTimeAfterStartTime()
-	{
-		ShouldBeValidation(() =>
-		{
-			// Arrange
-			var currentTime = GetCurrentTime();
-			var yesterday = currentTime.AddDays(-1);
-
-			// Act
-			return TryCreateNewSession(currentTime: currentTime, startTime: yesterday);
-		});
+		result.IsSuccess.Should().BeFalse();
+		result.ErrorInfo!.Type.Should().Be(ErrorType.Validation);
+		result.ErrorInfo.ValidationErrors!.Keys.Should().Equal(nameof(Session.StartTime));
 	}
 
 	[Fact]
@@ -94,29 +83,15 @@ public class CreateTests : TestBase
 		});
 	}
 
-	[Fact]
-	public void Should_ReturnValidation_When_DurationLessThanZero()
+	[Theory]
+	[InlineData(-1)]
+	[InlineData(0)]
+	public void Should_ReturnDurationError_When_DurationIsNotPositive(int durationHours)
 	{
-		ShouldBeValidation(() =>
-		{
-			// Arrange
-			var duration = TimeSpan.FromHours(-1);
+		var result = TryCreateNewSession(duration: TimeSpan.FromHours(durationHours));
 
-			// Act
-			return TryCreateNewSession(duration: duration);
-		});
-	}
-
-	[Fact]
-	public void Should_ReturnValidation_When_DurationEqualsZero()
-	{
-		ShouldBeValidation(() =>
-		{
-			// Arrange
-			var duration = TimeSpan.Zero;
-
-			// Act
-			return TryCreateNewSession(duration: duration);
-		});
+		result.IsSuccess.Should().BeFalse();
+		result.ErrorInfo!.Type.Should().Be(ErrorType.Validation);
+		result.ErrorInfo.ValidationErrors!.Keys.Should().Equal(nameof(Session.Duration));
 	}
 }

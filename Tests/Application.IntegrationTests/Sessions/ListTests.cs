@@ -1,3 +1,4 @@
+using System.Globalization;
 using Application.IntegrationTests.Infrastructure;
 using Application.Sessions;
 using Domain.Entities;
@@ -8,6 +9,28 @@ namespace Application.IntegrationTests.Sessions;
 
 public class ListTests : IntegrationTestBase
 {
+	[Theory]
+	[InlineData("0001-01-01T00:00:00Z", "0001-01-02T00:00:00Z", "DateTimeOffset.MinValue", nameof(List.FreeQuery.From))]
+	[InlineData("0001-01-02T00:00:00Z", "0001-01-01T00:00:00Z", "DateTimeOffset.MinValue", nameof(List.FreeQuery.To))]
+	[InlineData("2026-01-01T10:00:00+04:00", "2026-01-01T06:00:00Z", "must be later", nameof(List.FreeQuery.To))]
+	[InlineData("2026-01-01T00:00:00Z", "2026-02-01T00:00:01Z", "must not exceed", nameof(List.FreeQuery.To))]
+	public async Task Handle_Should_RejectInvalidDateRange(string from, string to, string expectedMessage, string expectedField)
+	{
+		await using var context = BuildContext();
+		var handler = new List.Handler(context, new SessionMapper(), GetFakeUser(), GetTimeProvider());
+		var query = new List.FreeQuery(
+			DateTimeOffset.Parse(from, CultureInfo.InvariantCulture),
+			DateTimeOffset.Parse(to, CultureInfo.InvariantCulture));
+
+		var result = await handler.Handle(query, CancellationToken.None);
+
+		result.IsSuccess.Should().BeFalse();
+		result.ErrorInfo!.Type.Should().Be(ErrorType.Validation);
+		var errors = result.ErrorInfo.ValidationErrors!;
+		errors.Keys.Should().Equal(expectedField);
+		errors[expectedField].Should().ContainSingle().Which.Should().Contain(expectedMessage);
+	}
+
 	[Fact]
 	public async Task Handle_Should_ReturnFreeFutureSessionsWithinDateRange()
 	{

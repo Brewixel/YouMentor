@@ -14,17 +14,17 @@ public class ValidationBehaviorTests
 	public async Task Handle_Should_ReturnSuccessAndCallNext_When_NoValidationErrors()
 	{
 		// Arrange
-		var firstValidator = SetupValidator();
-		var secondValidator = SetupValidator();
+		var firstValidator = SetupValidator<Result>();
+		var secondValidator = SetupValidator<Result>();
 		var behavior = new ValidationBehavior<IRequest<Result>, Result>([firstValidator.Object, secondValidator.Object]);
 
-		var command = new TestCommand();
+		var command = new TestCommand<Result>();
 
 		var nextCalled = false;
-		RequestHandlerDelegate<Result> next = async (ct) =>
+		RequestHandlerDelegate<Result> next = _ =>
 		{
 			nextCalled = true;
-			return Result.Success();
+			return Task.FromResult(Result.Success());
 		};
 
 		// Act
@@ -36,49 +36,47 @@ public class ValidationBehaviorTests
 	}
 
 	[Fact]
-	public async Task Handle_Should_ReturnValidationAndDontCallNext_On_GetValidationErrors()
+	public async Task Handle_Should_GroupErrorsByFieldAcrossValidators_AndSkipNext()
 	{
-		// Arrange
-		var firstValidatorErrors = new List<string> { "Email is incorrect", "Bad GUID" };
-		var secondValidatorErrors = new List<string> { "Damn input data" };
-		var firstValidator = SetupValidator(firstValidatorErrors);
-		var secondValidator = SetupValidator(secondValidatorErrors);
+		var firstValidator = SetupValidator<Result>(new("Email", "Incorrect email."), new("SessionId", "Session ID is required."));
+		var secondValidator = SetupValidator<Result>(new ValidationFailure("Email", "Unsupported domain."));
 		var behavior = new ValidationBehavior<IRequest<Result>, Result>([firstValidator.Object, secondValidator.Object]);
 
-		var command = new TestCommand();
+		var result = await behavior.Handle(new TestCommand<Result>(),
+			_ => throw new InvalidOperationException("The handler ran after validation failed."), CancellationToken.None);
 
-		var nextCalled = false;
-		RequestHandlerDelegate<Result> next = async (ct) =>
-		{
-			nextCalled = true;
-			return Result.Success();
-		};
-
-		// Act
-		var result = await behavior.Handle(command, next, CancellationToken.None);
-
-		// Assert
 		result.IsSuccess.Should().BeFalse();
-		var expectedErrorMessage = string.Join(Environment.NewLine, firstValidatorErrors.Union(secondValidatorErrors));
 		result.ErrorInfo!.Type.Should().Be(ErrorType.Validation);
-		result.ErrorInfo!.Message.Should().Be(expectedErrorMessage);
-		nextCalled.Should().BeFalse();
+		var errors = result.ErrorInfo.ValidationErrors!;
+		errors.Keys.Should().BeEquivalentTo(new[] { "Email", "SessionId" });
+		errors["Email"].Should().Equal("Incorrect email.", "Unsupported domain.");
+		errors["SessionId"].Should().Equal("Session ID is required.");
 	}
 
-	private Mock<IValidator<IRequest<Result>>> SetupValidator(params IEnumerable<string> errors)
+	[Fact]
+	public async Task Handle_Should_KeepValidationErrorsInGenericResult()
 	{
-		var result = new ValidationResult
-		{
-			Errors = errors.Select(error => new ValidationFailure { ErrorMessage = error })
-				.ToList()
-		};
+		var validator = SetupValidator<Result<Guid>>(new("To", "Choose a later end date."), new(string.Empty, "Invalid range."));
+		var behavior = new ValidationBehavior<IRequest<Result<Guid>>, Result<Guid>>([validator.Object]);
 
-		var validator = new Mock<IValidator<IRequest<Result>>>();
+		var result = await behavior.Handle(new TestCommand<Result<Guid>>(),
+			_ => throw new InvalidOperationException("The handler ran after validation failed."), CancellationToken.None);
+
+		result.IsSuccess.Should().BeFalse();
+		result.ErrorInfo!.Type.Should().Be(ErrorType.Validation);
+		var errors = result.ErrorInfo.ValidationErrors!;
+		errors["To"].Should().Equal("Choose a later end date.");
+		errors[string.Empty].Should().Equal("Invalid range.");
+	}
+
+	private static Mock<IValidator<IRequest<TResponse>>> SetupValidator<TResponse>(params ValidationFailure[] errors)
+	{
+		var validator = new Mock<IValidator<IRequest<TResponse>>>();
 		validator
-			.Setup(x => x.ValidateAsync(It.IsAny<IRequest<Result>>(), It.IsAny<CancellationToken>()))
-			.ReturnsAsync(result);
+			.Setup(x => x.ValidateAsync(It.IsAny<IRequest<TResponse>>(), It.IsAny<CancellationToken>()))
+			.ReturnsAsync(new ValidationResult(errors));
 		return validator;
 	}
 
-	record TestCommand : IRequest<Result>;
+	private record TestCommand<TResponse> : IRequest<TResponse>;
 }

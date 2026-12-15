@@ -29,13 +29,19 @@ public class Session
 	public static Result<Session> Create(DateTimeOffset currentTime, Guid mentorId, DateTimeOffset startTime, TimeSpan duration)
 	{
 		if (startTime <= currentTime)
-			return Result<Session>.Validation("The session must start in the future.");
+			return Result<Session>.Validation(new Dictionary<string, string[]>
+			{
+				[nameof(StartTime)] = ["The session must start in the future."]
+			});
 
 		if (mentorId == Guid.Empty)
 			return Result<Session>.Validation("Incorrect mentor Id.");
 
 		if (duration <= TimeSpan.Zero)
-			return Result<Session>.Validation("Incorrect duration.");
+			return Result<Session>.Validation(new Dictionary<string, string[]>
+			{
+				[nameof(Duration)] = ["Incorrect duration."]
+			});
 
 		return Result<Session>.Success(
 			new Session(mentorId, startTime, duration));

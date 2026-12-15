@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Reflection;
-using System.Text;
 using Domain.Results;
 using FluentValidation;
 using MediatR;
@@ -21,23 +18,22 @@ public class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidator<TReq
 		var results = await Task.WhenAll(validators
 			.Select(x => x.ValidateAsync(request, cancellationToken)));
 
-		var errors = results.SelectMany(x => x.Errors)
-			.ToList();
+		var validationErrors = results.SelectMany(result => result.Errors)
+			.GroupBy(error => error.PropertyName ?? string.Empty)
+			.ToDictionary(group => group.Key, group => group.Select(error => error.ErrorMessage).ToArray());
 
-		if (!errors.Any())
+		if (validationErrors.Count == 0)
 			return await next();
 
-		var errorMessage = string.Join(Environment.NewLine, errors.Select(x => x.ErrorMessage));
-
-		var getValidationMethod = typeof(TResponse).GetMethod(
+		var validationFactory = typeof(TResponse).GetMethod(
 			nameof(Result.Validation),
 			BindingFlags.Public | BindingFlags.Static,
-			[typeof(string)]
+			[typeof(Dictionary<string, string[]>)]
 		);
 
-		if (getValidationMethod == null)
+		if (validationFactory == null)
 			throw new InvalidOperationException("Method Validation not found");
 
-		return (TResponse)getValidationMethod.Invoke(null, [errorMessage])!;
+		return (TResponse)validationFactory.Invoke(null, [validationErrors])!;
 	}
 }
